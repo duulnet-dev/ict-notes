@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2F5D50">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="정보창조실천">
+<title>정보, 창조 그리고 실천</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="lock" class="lock" hidden></div>
+<div id="app" class="app" hidden>
+  <aside class="side" id="side">
+    <div class="side-head">
+      <a href="#/" class="brand">정보, 창조<br>그리고 실천</a>
+      <button type="button" class="icon-btn only-mobile" id="sideClose" aria-label="메뉴 닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="search" placeholder="전체 글 검색" aria-label="전체 글 검색"></label>
+    <nav class="nav" aria-label="메뉴">
+      <a href="#/" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg><span>홈</span></a>
+      <a href="#/memo" data-nav="memo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8 9h8M8 13h5"/></svg><span>메모장</span><em id="memoCount"></em></a>
+      <div class="nav-label">메뉴 · 끌어서 순서 변경</div>
+      <div id="navMenus" class="nav-menus"></div>
+      <button type="button" class="nav-add" id="navAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>메뉴 추가</button>
+    </nav>
+    <div class="nav nav-bottom">
+      <a href="#/settings/trash" data-nav="trash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>휴지통</span><em id="trashCount"></em></a>
+      <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>설정</span></a>
+      <button type="button" id="syncBtn" class="nav-sync" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 01-.6-9.96A6 6 0 0118 9a4.5 4.5 0 01-.5 9z"/></svg><span id="syncLabel">드라이브</span><i id="syncDot" class="sync-dot"></i></button>
+      <button type="button" id="lockNow" class="nav-lock" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg><span>지금 잠그기</span></button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main class="main" id="view"></main>
+</div>
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="printRoot" class="print-root"></div>
+
+<script src="js/vendor/tiptap.bundle.js"></script>
+<script src="js/store.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sortable.js"></script>
+<script src="js/lock.js"></script>
+<script src="js/home.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/memo.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
