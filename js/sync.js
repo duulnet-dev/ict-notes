@@ -130,12 +130,10 @@
     }
     const menus = mergeList(lMenus, rMenus, false);
     const posts = mergeList(lPosts, rPosts, true).concat(conflicts);
-    const categories = mergeList((local.categories || []).map((x) => Object.assign({}, x)), remote.categories || [], false);
-    const quotes = mergeList((local.quotes || []).map((x) => Object.assign({}, x)), remote.quotes || [], false);
     // 오래된 삭제 기록(90일)은 정리
     const old = new Date(Date.now() - 90 * 864e5).toISOString();
     Object.keys(tombs).forEach((id) => { if (tombs[id] < old) delete tombs[id]; });
-    return { menus, posts, categories, quotes, tombs, conflicts: conflicts.length };
+    return { menus, posts, tombs, conflicts: conflicts.length };
   }
 
   // ---- 동기화 한 번 ----
@@ -160,20 +158,20 @@
         let remote = {}; try { remote = JSON.parse(text || '{}'); } catch (_) { remote = {}; }
         const s = Store.state;
         result = merge(s, remote);
-        const localChanged = sig(result.posts) !== sig(s.posts) || sig(result.menus) !== sig(s.menus) || sig(result.categories) !== sig(s.categories || []) || sig(result.quotes) !== sig(s.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(s.tombs || {});
-        const remoteChanged = sig(result.posts) !== sig(remote.posts || []) || sig(result.menus) !== sig(remote.menus || []) || sig(result.categories) !== sig(remote.categories || []) || sig(result.quotes) !== sig(remote.quotes || []) || JSON.stringify(result.tombs) !== JSON.stringify(remote.tombs || {});
+        const localChanged = sig(result.posts) !== sig(s.posts) || sig(result.menus) !== sig(s.menus) || JSON.stringify(result.tombs) !== JSON.stringify(s.tombs || {});
+        const remoteChanged = sig(result.posts) !== sig(remote.posts || []) || sig(result.menus) !== sig(remote.menus || []) || JSON.stringify(result.tombs) !== JSON.stringify(remote.tombs || {});
         if (remoteChanged) {
           if (await version(id) !== v) continue; // 그 사이 다른 기기가 올렸으면 다시 받아서 합치기
-          const body = JSON.stringify({ app: '정보, 창조 그리고 실천', format: 'ict-notes-sync', version: 2, savedAt: new Date().toISOString(), menus: result.menus, posts: result.posts, categories: result.categories, quotes: result.quotes, tombs: result.tombs });
+          const body = JSON.stringify({ app: '정보, 창조 그리고 실천', format: 'ict-notes-sync', version: 1, savedAt: new Date().toISOString(), menus: result.menus, posts: result.posts, tombs: result.tombs });
           await api(UP + '/files/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
         }
         if (localChanged) {
-          await Store.applySynced(result.menus, result.posts, result.tombs, { categories: result.categories, quotes: result.quotes });
+          await Store.applySynced(result.menus, result.posts, result.tombs);
           if (window.App) { App.renderNav(); if (!/^#\/(edit|new)\//.test(location.hash)) App.go(); }
         }
         break;
       }
-      cfg.base = {}; result.posts.concat(result.menus, result.categories, result.quotes).forEach((x) => { cfg.base[x.id] = x.updatedAt; });
+      cfg.base = {}; result.posts.concat(result.menus).forEach((x) => { cfg.base[x.id] = x.updatedAt; });
       cfg.lastSyncAt = new Date().toISOString(); saveCfg();
       setStatus('ok');
       if (result.conflicts) UI.toast(`다른 기기에서 같은 글을 고쳐서, 예전 판 ${result.conflicts}개를 휴지통에 보관했어요.`);
