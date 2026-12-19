@@ -81,24 +81,11 @@
     return state;
   }
 
-  // 여러 창(본 창·빠른 기록·포스트잇)이 같은 저장소를 씁니다. 한 창이 저장하면 다른 창에 알려 다시 읽게 합니다.
-  const WIN_ID = uid('w');
-  const chan = ('BroadcastChannel' in window) ? new BroadcastChannel('ict-notes') : null;
   async function persist() {
     const copy = JSON.parse(JSON.stringify(state));
     if (db) await idbPut(copy);
     else localStorage.setItem(DB_NAME, JSON.stringify(copy));
-    if (chan) chan.postMessage({ type: 'changed', from: WIN_ID });
   }
-  async function reload() {
-    let s = null;
-    try { s = db ? await idbGet() : JSON.parse(localStorage.getItem(DB_NAME) || 'null'); } catch (_) { s = null; }
-    if (!s) return;
-    clearTimeout(saveTimer);
-    state = normalize(s);
-    listeners.forEach((fn) => fn({ external: true }));
-  }
-  if (chan) chan.onmessage = (e) => { if (e.data && e.data.type === 'changed' && e.data.from !== WIN_ID) reload(); };
 
   function save(immediate) {
     clearTimeout(saveTimer);
@@ -208,7 +195,7 @@
   function applySynced(menus, posts, tombs) { state.menus = menus; state.posts = posts; state.tombs = tombs; normalize(state); clearTimeout(saveTimer); return persist(); }
 
   window.Store = {
-    load, save, reload, uid, now, get state() { return state; }, onChange: (fn) => listeners.add(fn),
+    load, save, uid, now, get state() { return state; }, onChange: (fn) => listeners.add(fn),
     menus, menu, addMenu, renameMenu, reorderMenus, deleteMenu,
     post, postsOf, trash, newPost, updatePost, reorderPosts, movePosts, copyPosts, trashPosts, restorePosts, purgePosts,
     search, replaceAll, applySynced, MEMO, MEMO_COLORS, memos, newMemo, updateMemo,
