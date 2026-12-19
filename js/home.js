@@ -44,18 +44,16 @@
   let sortMode = 'manual';
   let currentMenu = null;
 
-  function renderMenu(view, menuId, catId) {
+  function renderMenu(view, menuId) {
     const m = Store.menu(menuId);
     if (!m) { location.hash = '#/'; return; }
     if (currentMenu !== menuId) { sel.clear(); currentMenu = menuId; }
-    const cat = catId && catId !== 'none' ? Store.category(catId) : null;
-    if (catId && catId !== 'none' && !cat) { location.hash = '#/menu/' + menuId; return; }
-    const list = Store.inCategory(Store.postsOf(menuId, sortMode === 'manual' ? null : sortMode), catId === 'none' ? null : catId);
+    const list = Store.postsOf(menuId, sortMode === 'manual' ? null : sortMode);
     for (const id of Array.from(sel)) if (!list.find((p) => p.id === id)) sel.delete(id);
     const all = list.length && sel.size === list.length;
     view.innerHTML = `${UI.mobileBar()}<div class="wrap" style="max-width:980px">
-      <header class="page-head"><div><div class="date"><a href="#/">홈</a> · ${catId ? `<a href="#/menu/${m.id}">${esc(m.name)}</a> · ` : ''}글 ${list.length}개</div><h1>${catId ? esc(cat ? cat.name : '분류 없음') : esc(m.name)}</h1></div>
-        <a class="btn primary" href="#/new/${m.id}${cat ? '/' + cat.id : ''}">${UI.PEN}새 글 쓰기</a></header>
+      <header class="page-head"><div><div class="date"><a href="#/">홈</a> · 글 ${list.length}개</div><h1>${esc(m.name)}</h1></div>
+        <a class="btn primary" href="#/new/${m.id}">${UI.PEN}새 글 쓰기</a></header>
       <div class="selbar">
         <label><input type="checkbox" class="chk" id="selAll" ${all ? 'checked' : ''} aria-label="전체 선택">${sel.size ? `${sel.size}개 선택됨` : '전체 선택'}</label>
         <span class="sep"></span>
