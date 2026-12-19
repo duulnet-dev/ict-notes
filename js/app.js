@@ -3,16 +3,66 @@
   const { esc, $, $$ } = UI;
   let route = '';
 
+  const ICONS = { inbox: '📥', '일기': '📔', '아이디어노트': '💡', '스크랩': '📎' };
+  const iconOf = (m) => m.icon || ICONS[m.kind] || ICONS[m.name] || '📁';
+  const CHEV = (open) => `<svg class="chev${open ? ' open' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
+  // 지금 보고 있는 메뉴와 분류 (#/menu/메뉴ID/c/분류ID)
+  function current() {
+    const p = route.slice(2).split('/');
+    if (p[0] === 'menu') return { menuId: p[1], catId: p[2] === 'c' ? p[3] : undefined };
+    if (p[0] === 'edit' && Store.post(p[1])) { const x = Store.post(p[1]); return { menuId: x.menuId, catId: x.categoryId || undefined, editing: true }; }
+    return {};
+  }
+  function catTree(m, cur) {
+    const posts = Store.postsOf(m.id);
+    const count = (cid) => Store.inCategory(posts, cid).length;
+    const row = (c, sub) => `<a href="#/menu/${m.id}/c/${c.id}" class="${sub ? 'sub' : ''}${cur.catId === c.id ? ' active' : ''}"><i class="sw" style="background:${esc(c.color || '#6A5CFF')}"></i><span>${esc(c.name)}</span><span class="n">${count(c.id)}</span></a>`;
+    const tree = Store.categoryTree(m.id);
+    const none = count(null);
+    return `<div class="cat-tree">${tree.map((n) => row(n.cat) + n.children.map((k) => row(k, true)).join('')).join('')}`
+      + (tree.length && none ? `<a href="#/menu/${m.id}/c/none" class="${cur.catId === 'none' ? 'active' : ''}"><i class="sw" style="background:#B8BBD0"></i><span>분류 없음</span><span class="n">${none}</span></a>` : '')
+      + `<button type="button" class="add" data-add-cat="${m.id}">+ 분류 추가</button></div>`;
+  }
   function renderNav() {
-    $('#navMenus').innerHTML = Store.menus().map((m) => `<div data-sort-id="${m.id}" style="display:flex;align-items:center"><span class="handle" tabindex="0" role="button" aria-label="${esc(m.name)} 순서 변경 (화살표 키)">${UI.HANDLE}</span><a href="#/menu/${m.id}" data-nav="menu-${m.id}" style="flex:1"><span>${esc(m.name)}</span><em>${Store.postsOf(m.id).length}</em></a></div>`).join('');
+    const cur = current();
+    $('#navMenus').innerHTML = Store.menus().filter((m) => !m.hidden).map((m) => {
+      const open = cur.menuId === m.id;
+      return `<div data-sort-id="${m.id}"><a href="#/menu/${m.id}" data-nav="menu-${m.id}">${CHEV(open)}<span class="ico" aria-hidden="true">${iconOf(m)}</span><span>${esc(m.name)}</span><em>${Store.postsOf(m.id).length || ''}</em><span class="handle" tabindex="0" role="button" aria-label="${esc(m.name)} 순서 변경 (화살표 키)">${UI.HANDLE}</span></a>${open ? catTree(m, cur) : ''}</div>`;
+    }).join('');
     $('#memoCount').textContent = Store.memos().length || '';
     const t = Store.trash().length; $('#trashCount').textContent = t || '';
     $('#lockNow').hidden = !Store.state.settings.pinHash;
+    const diary = Store.menus().find((m) => m.locked) || Store.menus().find((m) => m.name === '일기');
+    $('#diaryCard').hidden = !diary;
+    if (diary) {
+      $('#diaryCard').href = '#/menu/' + diary.id;
+      const today = new Date().toDateString();
+      const wrote = Store.postsOf(diary.id).some((p) => new Date(p.createdAt).toDateString() === today);
+      const d = new Date();
+      $('#diaryCardSub').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 · ${wrote ? '오늘 썼어요' : '아직 안 썼어요'}`;
+    }
     markActive();
   }
   function markActive() {
-    const key = route.startsWith('#/menu/') ? 'menu-' + route.split('/')[2] : route.startsWith('#/memo') ? 'memo' : route.startsWith('#/settings/trash') ? 'trash' : route.startsWith('#/settings') ? 'settings' : route === '#/' || route === '' ? 'home' : '';
+    const cur = current();
+    const key = route.startsWith('#/menu/') && !cur.catId ? 'menu-' + cur.menuId : route.startsWith('#/memo') ? 'memo' : route.startsWith('#/settings/trash') ? 'trash' : route.startsWith('#/settings') ? 'settings' : route === '#/' || route === '' ? 'home' : '';
     $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === key));
+  }
+
+  async function addCategoryFlow(menuId) {
+    const name = await UI.ask('새 분류', '분류 이름', '', '추가');
+    if (!name) return;
+    const c = Store.addCategory(menuId, name);
+    location.hash = '#/menu/' + menuId + '/c/' + c.id;
+  }
+  // 「+ 새 글」: 지금 보는 메뉴(없으면 첫 문서형 메뉴)에, 보고 있는 분류로 새 글
+  function newPostFlow() {
+    const cur = current();
+    const m = Store.menu(cur.menuId) || Store.menus().find((x) => x.kind === 'doc' && !x.locked) || Store.menus()[0];
+    if (!m) return;
+    const p = Store.newPost(m.id);
+    if (cur.catId && cur.catId !== 'none' && cur.menuId === m.id) Store.updatePost(p.id, { categoryId: cur.catId });
+    location.hash = '#/edit/' + p.id;
   }
 
   async function addMenuFlow() {
@@ -28,10 +78,10 @@
     $('#app').classList.remove('side-open');
     const view = $('#view'); const parts = route.slice(2).split('/');
     window.scrollTo(0, 0);
-    if (parts[0] === 'menu') Home.renderMenu(view, parts[1]);
+    if (parts[0] === 'menu') Home.renderMenu(view, parts[1], parts[2] === 'c' ? parts[3] : undefined);
     else if (parts[0] === 'new') {
       if (!Store.menu(parts[1])) { location.hash = '#/'; return; }
-      const p = Store.newPost(parts[1]); history.replaceState(null, '', '#/edit/' + p.id); route = '#/edit/' + p.id; Editor.render(view, p.id, true);
+      const p = Store.newPost(parts[1]); if (parts[2] && Store.category(parts[2])) Store.updatePost(p.id, { categoryId: parts[2] }); history.replaceState(null, '', '#/edit/' + p.id); route = '#/edit/' + p.id; Editor.render(view, p.id, true);
     } else if (parts[0] === 'edit') Editor.render(view, parts[1]);
     else if (parts[0] === 'memo') Memo.render(view, parts[1]);
     else if (parts[0] === 'settings') Settings.render(view, parts[1]);
@@ -46,6 +96,8 @@
     $('#app').hidden = false;
     Sortable($('#navMenus'), (ids) => { Store.reorderMenus(ids); renderNav(); if (route === '#/' || route === '') go(); });
     $('#navAdd').onclick = addMenuFlow;
+    $('#newPost').onclick = newPostFlow;
+    $('#navMenus').addEventListener('click', (e) => { const b = e.target.closest('[data-add-cat]'); if (b) { e.preventDefault(); addCategoryFlow(b.dataset.addCat); } });
     $('#lockNow').onclick = () => { if (route.startsWith('#/edit/')) Editor.saveNow(); Lock.lockNow(); };
     document.addEventListener('click', (e) => { if (e.target.closest('[data-open-side]')) $('#app').classList.add('side-open'); });
     $('#scrim').onclick = () => $('#app').classList.remove('side-open');

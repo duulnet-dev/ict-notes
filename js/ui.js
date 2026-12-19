@@ -72,7 +72,7 @@
   const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 
   function mobileBar() {
-    return `<div class="mobile-bar"><button type="button" class="icon-btn" data-open-side aria-label="메뉴 열기"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><a href="#/" class="brand">정보, 창조 그리고 실천</a></div>`;
+    return ''; // 2.0: 위쪽 바에 메뉴 단추가 있어요
   }
 
   const FONTS = [

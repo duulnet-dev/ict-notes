@@ -1,5 +1,5 @@
 /* 오프라인에서도 열리도록 앱 파일과 글꼴을 저장해 둡니다. 앱 파일을 고치면 VERSION을 올리세요. */
-const VERSION = 'ict-v6';
+const VERSION = 'ict-v7';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/store.js', 'js/zip.js', 'js/ui.js', 'js/sortable.js', 'js/lock.js', 'js/home.js', 'js/editor.js', 'js/memo.js', 'js/backup.js', 'js/settings.js', 'js/sync.js', 'js/desk.js', 'js/app.js', 'js/vendor/docx.iife.js', 'js/vendor/tiptap.bundle.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
