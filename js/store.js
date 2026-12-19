@@ -31,10 +31,10 @@
       r.onerror = () => reject(r.error);
     });
   }
-  function idbPut(value) {
+  function idbPut(value, key) {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(value, KEY);
+      tx.objectStore(STORE).put(value, key || KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -51,20 +51,58 @@
     return { version: 1, menus, posts: [welcome], settings: { pinHash: null, lastBackupAt: null, backupReminder: true } };
   }
 
+  const INBOX = 'inbox';
+  const QUOTES = 'quotes';
+  // 오늘의 명언 기본 분류(종류 > 분야). 고정 id라 여러 기기에서 겹치지 않아요. 사용자가 고치고 지울 수 있어요.
+  const QUOTE_CATS = [
+    ['명언', '#6A5CFF', ['삶', '용기', '배움', '일과 실천', '창작', '시간', '관계', '마음']],
+    ['감성문구', '#E0679B', ['아침', '밤', '봄', '여름', '가을', '겨울', '위로', '설렘', '그리움', '감사']],
+    ['비법', '#2E9D8F', ['정리·기록', '공부', '집중', '건강', '돈', '글쓰기', '디자인']],
+  ];
+  function seedQuoteCategories(s) {
+    if (s.settings.quoteCatsSeeded) return;
+    const t = '2026-12-19T00:00:00.000Z';
+    QUOTE_CATS.forEach(([name, color, subs], i) => {
+      const pid = 'qc-' + i;
+      if (!s.categories.some((c) => c.id === pid) && !s.tombs[pid]) s.categories.push({ id: pid, menuId: QUOTES, parentId: null, name, color, order: i, createdAt: t, updatedAt: t });
+      subs.forEach((sub, j) => { const id = pid + '-' + j; if (!s.categories.some((c) => c.id === id) && !s.tombs[id]) s.categories.push({ id, menuId: QUOTES, parentId: pid, name: sub, color, order: j, createdAt: t, updatedAt: t }); });
+    });
+    s.settings.quoteCatsSeeded = true;
+  }
+
   function normalize(s) {
     s.version = s.version || 1;
     s.menus = Array.isArray(s.menus) ? s.menus : [];
     s.posts = Array.isArray(s.posts) ? s.posts : [];
     s.tombs = s.tombs && typeof s.tombs === 'object' ? s.tombs : {};
-    s.settings = Object.assign({ pinHash: null, lastBackupAt: null, backupReminder: true }, s.settings || {});
-    s.menus.forEach((m, i) => { if (m.order == null) m.order = i; });
+    s.settings = Object.assign({ pinHash: null, lastBackupAt: null, backupReminder: true, diaryPinHash: null, stickySkin: 'paper', fontScale: 1 }, s.settings || {});
+    s.categories = Array.isArray(s.categories) ? s.categories : [];
+    s.quotes = Array.isArray(s.quotes) ? s.quotes : [];
+    s.menus.forEach((m, i) => {
+      if (m.order == null) m.order = i;
+      // 2.0 메뉴 정보: 종류(doc 문서형 / scrap 스크랩형 / memo 메모형 / inbox 수집함), 숨김, 따로 잠금(일기)
+      if (!m.kind) m.kind = m.id === INBOX ? 'inbox' : /스크랩/.test(m.name) ? 'scrap' : 'doc';
+      if (m.hidden == null) m.hidden = false;
+      if (m.locked == null) m.locked = m.name === '일기';
+    });
+    // 수집함: 모든 기기에서 같은 id를 써서 동기화할 때 두 개로 갈라지지 않게 합니다
+    if (!s.menus.some((m) => m.id === INBOX) && !(s.tombs && s.tombs[INBOX])) {
+      s.menus.forEach((m) => { m.order += 1; });
+      const t = now(); s.menus.push({ id: INBOX, name: '수집함', kind: 'inbox', system: true, hidden: false, locked: false, order: 0, createdAt: t, updatedAt: t });
+    }
+    seedQuoteCategories(s);
+    s.categories.forEach((c, i) => { if (c.order == null) c.order = i; if (c.parentId === undefined) c.parentId = null; });
     s.posts.forEach((p, i) => {
       if (p.order == null) p.order = i;
       if (p.deletedAt === undefined) p.deletedAt = null;
       p.bg = p.bg || 'line'; p.font = p.font || 'Gowun Batang'; p.lineHeight = p.lineHeight || 34;
       if (p.menuId === 'memo' && p.text == null) { const d = document.createElement('div'); d.innerHTML = (p.html || '').replace(/<\/p>/g, '</p>\n'); p.text = d.textContent.replace(/\n$/, ''); }
       if (!p.bgSize) p.bgSize = p.lineHeight <= 28 ? 's' : p.lineHeight >= 42 ? 'l' : 'm';
+      if (p.categoryId === undefined) p.categoryId = null;
+      if (p.starred == null) p.starred = false;
+      if (!Array.isArray(p.tags)) p.tags = [];
     });
+    s.version = 2;
     return s;
   }
 
@@ -77,6 +115,12 @@
       try { state = JSON.parse(localStorage.getItem(DB_NAME) || 'null'); } catch (_) { state = null; }
     }
     if (!state) { state = seed(); await persist(); }
+    // 2.0 구조로 처음 바꿀 때 바꾸기 전 내용을 그대로 한 벌 남겨 둡니다
+    if ((state.version || 1) < 2) {
+      const before = JSON.parse(JSON.stringify(state));
+      try { if (db) await idbPut(before, 'backup-v1'); else localStorage.setItem(DB_NAME + '-backup-v1', JSON.stringify(before)); } catch (e) { console.warn('v1 백업 실패', e); }
+      normalize(state); await persist();
+    }
     normalize(state);
     return state;
   }
@@ -193,6 +237,56 @@
     save(); return p;
   }
 
+  // ---- 분류: 메뉴마다(메모장 'memo', 수집함 'inbox', 오늘의 명언 'quotes' 포함) 한 단계 하위 분류까지 ----
+  const category = (id) => state.categories.find((c) => c.id === id);
+  function categoriesOf(menuId, parentId) {
+    return state.categories.filter((c) => c.menuId === menuId && (parentId === undefined || c.parentId === (parentId || null))).sort((a, b) => a.order - b.order);
+  }
+  function categoryTree(menuId) { return categoriesOf(menuId, null).map((c) => ({ cat: c, children: categoriesOf(menuId, c.id) })); }
+  function addCategory(menuId, name, parentId, color) {
+    const t = now(); const sib = categoriesOf(menuId, parentId || null);
+    const c = { id: uid('c'), menuId, parentId: parentId || null, name, color: color || '#6A5CFF', order: sib.length ? Math.max(...sib.map((x) => x.order)) + 1 : 0, createdAt: t, updatedAt: t };
+    state.categories.push(c); save(); return c;
+  }
+  function updateCategory(id, patch) { const c = category(id); if (c) { Object.assign(c, patch, { updatedAt: now() }); save(); } return c; }
+  // 같은 층 안에서 순서 바꾸기(끌기·화살표·번호 모두 이걸로)
+  function reorderCategories(ids) { const t = now(); ids.forEach((id, i) => { const c = category(id); if (c && c.order !== i) { c.order = i; c.updatedAt = t; } }); save(); }
+  // 다른 분류 아래로 옮기기(parentId null = 맨 위 층). 하위 분류가 있는 분류는 다른 분류 아래로 못 들어가요(한 단계만)
+  function moveCategory(id, parentId) {
+    const c = category(id); if (!c) return false;
+    parentId = parentId || null;
+    if (parentId) { const p = category(parentId); if (!p || p.parentId || p.id === id || p.menuId !== c.menuId || categoriesOf(c.menuId, id).length) return false; }
+    const sib = categoriesOf(c.menuId, parentId).filter((x) => x.id !== id);
+    c.parentId = parentId; c.order = sib.length ? Math.max(...sib.map((x) => x.order)) + 1 : 0; c.updatedAt = now(); save(); return true;
+  }
+  // 지우면 하위 분류도 함께 지우고, 그 안의 글은 「분류 없음」으로
+  function deleteCategory(id) {
+    const c = category(id); if (!c) return;
+    const t = now(); const ids = new Set([id, ...categoriesOf(c.menuId, id).map((x) => x.id)]);
+    state.posts.forEach((p) => { if (ids.has(p.categoryId)) { p.categoryId = null; p.updatedAt = t; } });
+    state.quotes.forEach((q) => { if (ids.has(q.categoryId)) { q.categoryId = null; q.updatedAt = t; } });
+    state.categories = state.categories.filter((x) => !ids.has(x.id));
+    ids.forEach((x) => { state.tombs[x] = t; });
+    save();
+  }
+  function setCategory(ids, categoryId) { const t = now(); ids.forEach((id) => { const p = post(id) || state.quotes.find((q) => q.id === id); if (p) { p.categoryId = categoryId || null; p.updatedAt = t; } }); save(); }
+  // 분류 하나에 든 글(하위 분류 글 포함). categoryId null = 분류 없음
+  function inCategory(list, categoryId) {
+    if (categoryId === undefined) return list;
+    if (categoryId === null) return list.filter((p) => !p.categoryId);
+    const ids = new Set([categoryId, ...state.categories.filter((c) => c.parentId === categoryId).map((c) => c.id)]);
+    return list.filter((p) => ids.has(p.categoryId));
+  }
+
+  // ---- 오늘의 명언 ----
+  const quotes = () => state.quotes.filter((q) => !q.deletedAt);
+  function addQuote(fields) {
+    const t = now();
+    const q = Object.assign({ id: uid('q'), kind: '명언', categoryId: null, text: '', author: '', work: '', source: 'mine', lang: 'ko', tags: [], liked: false, wallpaper: null, shownOn: null, order: state.quotes.length, createdAt: t, updatedAt: t, deletedAt: null }, fields);
+    state.quotes.push(q); save(); return q;
+  }
+  function updateQuote(id, patch) { const q = state.quotes.find((x) => x.id === id); if (q) { Object.assign(q, patch, { updatedAt: now() }); save(); } return q; }
+
   function search(q) {
     q = q.trim().toLowerCase(); if (!q) return [];
     const div = document.createElement('div');
@@ -203,14 +297,20 @@
     }).slice(0, 50);
   }
 
-  function replaceAll(newState) { state = normalize(newState); return save(true); }
+  function replaceAll(newState) {
+    // 예전 백업(분류 없음)을 되살리면 명언 기본 분류를 다시 넣어요
+    if (newState.settings && !(newState.categories || []).some((c) => c.menuId === QUOTES)) newState.settings.quoteCatsSeeded = false;
+    state = normalize(newState); return save(true);
+  }
   // 드라이브에서 맞춘 내용을 넣을 때: 변경 알림 없이 저장만 합니다 (동기화가 다시 돌지 않게)
-  function applySynced(menus, posts, tombs) { state.menus = menus; state.posts = posts; state.tombs = tombs; normalize(state); clearTimeout(saveTimer); return persist(); }
+  function applySynced(menus, posts, tombs, extra) { state.menus = menus; state.posts = posts; state.tombs = tombs; if (extra) { if (extra.categories) state.categories = extra.categories; if (extra.quotes) state.quotes = extra.quotes; } normalize(state); clearTimeout(saveTimer); return persist(); }
 
   window.Store = {
     load, save, reload, uid, now, get state() { return state; }, onChange: (fn) => listeners.add(fn),
     menus, menu, addMenu, renameMenu, reorderMenus, deleteMenu,
     post, postsOf, trash, newPost, updatePost, reorderPosts, movePosts, copyPosts, trashPosts, restorePosts, purgePosts,
     search, replaceAll, applySynced, MEMO, MEMO_COLORS, memos, newMemo, updateMemo,
+    INBOX, QUOTES, category, categoriesOf, categoryTree, addCategory, updateCategory, reorderCategories, moveCategory, deleteCategory, setCategory, inCategory,
+    quotes, addQuote, updateQuote,
   };
 })();

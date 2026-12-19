@@ -7,7 +7,7 @@
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800); }
 
   function fillTargets() {
-    const keep = target.value || localStorage.getItem('ict-quick-target') || Store.MEMO;
+    const keep = target.value || localStorage.getItem('ict-quick-target') || Store.INBOX;
     target.innerHTML = `<option value="${Store.MEMO}">메모장</option>` + Store.menus().map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
     target.value = [...target.options].some((o) => o.value === keep) ? keep : Store.MEMO;
   }

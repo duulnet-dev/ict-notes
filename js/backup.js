@@ -54,7 +54,7 @@ ${memoList.length ? `<h2 class="menu" id="memo">메모장</h2><div class="memos"
     const live = s.posts.filter((p) => !p.deletedAt);
     const { posts, files } = extractImages(s.posts);
     const menus = Store.menus();
-    const data = { app: '정보, 창조 그리고 실천', format: 'ict-notes-backup', version: 1, createdAt: new Date().toISOString(), menus: s.menus, posts, settings: { backupReminder: s.settings.backupReminder } };
+    const data = { app: '정보, 창조 그리고 실천', format: 'ict-notes-backup', version: 2, createdAt: new Date().toISOString(), menus: s.menus, posts, categories: s.categories || [], quotes: s.quotes || [], settings: { backupReminder: s.settings.backupReminder } };
     const readable = readableHtml(menus, posts.filter((p) => !p.deletedAt), '전체 백업');
     const guide = '정보, 창조 그리고 실천 — 백업 파일\r\n\r\n- 읽기용.html : 브라우저(크롬, 엣지, 사파리)로 열면 모든 글을 볼 수 있어요.\r\n- data.json : 앱의 설정 > 백업에서 복원으로 다시 불러오는 파일이에요.\r\n- images 폴더 : 글에 넣은 사진과 손그림 원본이에요.\r\n';
     const zip = Zip.create([{ name: '읽기용.html', data: readable }, { name: 'data.json', data: JSON.stringify(data) }, { name: '안내.txt', data: guide }, ...files]);
@@ -85,7 +85,7 @@ ${memoList.length ? `<h2 class="menu" id="memo">메모장</h2><div class="memos"
     const ok = await UI.confirm('백업에서 복원할까요?', `메뉴 ${data.menus.length}개, 글 ${n}개를 불러와요. 지금 기기에 있는 글은 모두 백업 내용으로 바뀌어요.`, '복원하기', true);
     if (!ok) return false;
     const keep = Store.state.settings;
-    await Store.replaceAll({ version: 1, menus: data.menus, posts: data.posts, settings: Object.assign({}, keep, data.settings || {}, { pinHash: keep.pinHash, lastBackupAt: keep.lastBackupAt }) });
+    await Store.replaceAll({ version: data.version || 1, menus: data.menus, posts: data.posts, categories: data.categories || [], quotes: data.quotes || [], settings: Object.assign({}, keep, data.settings || {}, { pinHash: keep.pinHash, lastBackupAt: keep.lastBackupAt }) });
     UI.toast('복원했어요.'); return true;
   }
 
